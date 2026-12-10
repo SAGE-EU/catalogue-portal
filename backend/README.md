@@ -2,23 +2,13 @@
 
 ## Setting up environment
 
-Ensure you have the correct python version from `.tool-versions` installed.
+Install the Python version from `.tool-versions`.
 
-Run `pip install --user pipx` and `pipx ensurepath`.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-You should see output similar to
-```
-/home/ubuntu/.local/bin is already in PATH.
-
-⚠️  All pipx binary directories have been added to PATH. If you are sure you
-want to proceed, try again with the '--force' flag.
-
-Otherwise pipx is ready to go! ✨ 🌟 ✨
-```
-
-Then, `pipx install pipenv` and `pipenv --python 3.10`.
-
-To install the dependencies `pipenv install`.
+To create the virtualenv (`.venv`) and install the dependencies, run `uv sync`.
+Dependencies are declared in `pyproject.toml` and locked in `uv.lock`:
+add one with `uv add <package>` (or `uv add --dev <package>`), and commit the updated `uv.lock`.
 
 
 ## Database
@@ -32,17 +22,17 @@ It spawns a database on `localhost:5442`.
 
 ### Migrations
 
-To run missing migrations: `pipenv run alembic upgrade head`.
+To run missing migrations: `uv run alembic upgrade head`.
 
 To auto-generate migrations after models changes:
-`pipenv run alembic revision --autogenerate -m "<revision message>"`.
+`uv run alembic revision --autogenerate -m "<revision message>"`.
 
 
 ### Seed
 
 To create basic DB seed, run:
 ```shell
-pipenv run python -m app.manager db seed-basic
+uv run python -m app.manager db seed-basic
 ```
 
 Available seeds:
@@ -55,21 +45,21 @@ Available seeds:
 
 To run in console, ensure you have spun up required services (e.g. migrated db, Solr, etc.) and execute:
 ```shell
-pipenv run uvicorn app.main:app
+uv run uvicorn app.main:app
 ```
 
 To reload on changes:
 ```shell
-pipenv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload
 ```
 
 
 ## Styles
 
 ```console
-pipenv run --experimental-string-processing black alembic app tests
-pipenv run isort .
-pipenv run pylint app tests
+uv run black alembic app tests
+uv run isort .
+uv run pylint app tests
 ```
 
 
@@ -78,10 +68,10 @@ pipenv run pylint app tests
 You need to run the test services first `docker-compose -f dc-test.yml up -d`.
 
 ```console
-PIPENV_DONT_LOAD_ENV=1 ENVIRONMENT=test pipenv run pytest
+ENVIRONMENT=test uv run pytest
 ```
 
 To skip integration tests:
 ```console
-ENVIRONMENT=test SOLR_URL=http://localhost:8993/solr/ pipenv run pytest -m "not integration"
+ENVIRONMENT=test SOLR_URL=http://localhost:8993/solr/ uv run pytest -m "not integration"
 ```

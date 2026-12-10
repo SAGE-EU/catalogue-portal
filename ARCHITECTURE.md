@@ -31,7 +31,7 @@ Additional integrations include OIDC authentication, STOMP messaging, recommende
 
 ### `backend/`
 
-Python 3.10 application built with FastAPI.
+Python 3.14 application built with FastAPI.
 
 Main responsibilities:
 
@@ -53,7 +53,7 @@ The backend uses:
 - Alembic
 - PostgreSQL
 - Uvicorn
-- Pipenv
+- uv
 
 Backend tests are located under `backend/tests/`.
 

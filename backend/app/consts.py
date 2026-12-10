@@ -1,10 +1,10 @@
 """Common routes constants"""
 
-from enum import Enum
+from enum import StrEnum
 from typing import Literal, TypeAlias
 
 
-class ResourceType(str, Enum):
+class ResourceType(StrEnum):
     """Resource type as the value of solr document `type` key"""
 
     PUBLICATION = "publication"
@@ -22,7 +22,7 @@ class ResourceType(str, Enum):
     CATALOGUE = "catalogue"
 
 
-class Collection(str, Enum):
+class Collection(StrEnum):
     """Collection names in Solr"""
 
     ALL_COLLECTION = "all_collection"
@@ -70,7 +70,7 @@ RP_AND_ALL_COLLECTIONS_LIST: list = [
 ResearchProductType: TypeAlias = Literal["publication", "dataset", "software", "other"]
 
 
-class PanelId(str, Enum):
+class PanelId(StrEnum):
     """Recommender collection names"""
 
     ALL = "all"

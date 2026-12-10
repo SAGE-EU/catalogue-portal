@@ -2,17 +2,17 @@
 
 ## Stack
 
-- Python 3.10
+- Python 3.14
 - FastAPI
 - Pydantic
 - SQLAlchemy
 - Alembic
 - PostgreSQL
 - Uvicorn
-- Pipenv
+- uv
 - pytest
 
-Dependencies are defined in `Pipfile`.
+Dependencies are defined in `pyproject.toml` and locked in `uv.lock`.
 
 ## Structure
 
@@ -28,31 +28,31 @@ The backend contains:
 Install dependencies:
 
 ```bash
-pipenv install
+uv sync
 ```
 
 Run the application:
 
 ```bash
-pipenv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload
 ```
 
 Run migrations:
 
 ```bash
-pipenv run alembic upgrade head
+uv run alembic upgrade head
 ```
 
 Run tests:
 
 ```bash
-PIPENV_DONT_LOAD_ENV=1 ENVIRONMENT=test pipenv run pytest
+ENVIRONMENT=test uv run pytest
 ```
 
 Skip integration tests:
 
 ```bash
-ENVIRONMENT=test SOLR_URL=http://localhost:8993/solr/ pipenv run pytest -m "not integration"
+ENVIRONMENT=test SOLR_URL=http://localhost:8993/solr/ uv run pytest -m "not integration"
 ```
 
 ## Code quality
@@ -60,9 +60,9 @@ ENVIRONMENT=test SOLR_URL=http://localhost:8993/solr/ pipenv run pytest -m "not 
 Existing project commands:
 
 ```bash
-pipenv run --experimental-string-processing black alembic app tests
-pipenv run isort .
-pipenv run pylint app tests
+uv run black alembic app tests
+uv run isort .
+uv run pylint app tests
 ```
 
 Follow the existing formatting and import conventions.
@@ -87,7 +87,7 @@ SQLAlchemy model changes may require Alembic migrations.
 Migration generation:
 
 ```bash
-pipenv run alembic revision --autogenerate -m "<revision message>"
+uv run alembic revision --autogenerate -m "<revision message>"
 ```
 
 Do not modify existing historical migrations unless explicitly requested.

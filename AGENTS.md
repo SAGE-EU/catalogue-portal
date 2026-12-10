@@ -59,8 +59,8 @@ docker compose up --build
 or from `backend/`:
 
 ```bash
-pipenv install
-pipenv run uvicorn app.main:app --reload
+uv sync
+uv run uvicorn app.main:app --reload
 ```
 
 Frontend:
