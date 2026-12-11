@@ -1,19 +1,34 @@
-FROM python:3.10
+FROM python:3.14.3
+
+# Install uv from the official image
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 
 WORKDIR /app
 
-# Don't write pyc files to disk
-ENV PYTHONDONTWRITEBYTECODE 1
-# Don't buffer stdout and stderr
-ENV PYTHONUNBUFFERED 1
+# Avoid creating .pyc files and ensure logs are written directly to stdout/stderr.
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 
-COPY Pipfile Pipfile.lock /app/
+# Configure uv:
+# - copy packages instead of using hard links (required for Docker image layers),
+# - use the Python interpreter provided by the base image,
+# - precompile Python files to improve application startup time.
+ENV UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_COMPILE_BYTECODE=1
 
-RUN pip install --upgrade pip pipenv
-RUN pipenv install --deploy --system
+# Copy dependency manifests first to take advantage of Docker layer caching.
+COPY pyproject.toml uv.lock /app/
 
+# Install locked production dependencies into /app/.venv without installing the project itself.
+RUN uv sync --locked --no-dev --no-install-project
+
+# Make the virtual environment available without explicitly calling uv run.
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Copy application source code and database migration configuration.
 COPY alembic alembic
 COPY alembic.ini .
 COPY app app
 
-CMD pipenv run uvicorn --host 0.0.0.0 --port 8000 app.main:app
+CMD ["uvicorn", "--host", "0.0.0.0", "--port", "8000", "app.main:app"]
