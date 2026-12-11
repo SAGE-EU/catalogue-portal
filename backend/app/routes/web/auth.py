@@ -197,7 +197,9 @@ async def connector_login_request(party_id: str):
 
         if idp_capability_url:
             idp_capabilities = await client.get_capabilities(
-                idp_capability_url, expected_issuer=associated_idp_party_id
+                idp_capability_url,
+                expected_issuer=associated_idp_party_id,
+                source="identity-provider",
             )
             authorize_url = authorize_url or client.resolve_service_endpoint(
                 idp_capabilities, "authorize"
@@ -214,10 +216,6 @@ async def connector_login_request(party_id: str):
                     "Configure ISHARE_IDP_AUTHORIZE_URL_OVERRIDES or publish IDP capabilities."
                 ),
             )
-        if not token_url and "/connect/" in authorize_url:
-            token_url = authorize_url.replace(
-                "/connect/authorize", "/connect/token"
-            ).replace("/connect/authorise", "/connect/token")
         if not token_url:
             raise HTTPException(
                 status_code=409,
@@ -280,7 +278,6 @@ async def connector_login_return(code: str, state: str):
         id_token_payload = _decode_jwt_payload(token_response.get("id_token"))
         if (
             login_context.get("nonce")
-            and id_token_payload.get("nonce")
             and id_token_payload.get("nonce") != login_context["nonce"]
         ):
             return RedirectResponse(status_code=303, url=f"{settings.UI_BASE_URL}idps")

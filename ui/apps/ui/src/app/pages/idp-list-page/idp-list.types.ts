@@ -10,6 +10,7 @@ export interface IdpListItem {
   login_url: string | null;
   dashboard_url: string | null;
   ishare_roles: string[];
+  capabilities_version?: 'v2' | 'v3' | null;
 }
 
 export interface IdpListResponse {
