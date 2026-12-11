@@ -173,6 +173,14 @@ See docker-compose.yml for components.
 - `OIDC_CLIENT_SECRET`: `str = "NO_CLIENT_SECRET"` - Private key of the service needed in AAI auth process.
 - `OIDC_AAI_NEW_API`: `bool = False` - A param switching between new kind of endpoints and old one (AAI changed endpoints between instances)
 
+##### Backend local development
+
+The backend uses Python 3.14 and `uv`. From `backend/`, load its local environment file and run the development server with:
+
+```bash
+uv run --env-file .env uvicorn app.main:app --reload
+```
+
 ##### iSHARE AAI Connector Discovery
 The application can discover data connectors from an iSHARE Participant Registry and store the user's chosen connector in the existing server-side session referenced by the auth cookie. The selected connector is later used when the user opens a dataset and needs to be redirected to the chosen connector dashboard.
 
@@ -218,6 +226,10 @@ Important implementation notes for the current PR middleware instance:
 - The connector choice is stored in the server-side session and not in browser local storage.
 - Clicking a connector no longer starts an authentication redirect. The UI stores the selected connector and redirects the user to `/search`.
 - If the user opens a dataset before choosing a connector, the backend redirects the user to `/idps?next=...`. After the connector is selected, the saved `next` navigation is resumed and the dataset URL is rewritten to the selected connector dashboard base URL.
+
+##### iSHARE capabilities v3 and environment setup
+
+Connector and identity-provider capabilities use the Participant Registry-published URL and a signed `capabilitiesToken`; live connectors already serve v3 at their published paths. The Participant Registry satellite remains on its unversioned v2 endpoint by default. Configure a registered `ISHARE_PARTICIPANT_DID` for the portal's v3 capabilities token. See the [migration note](docs/releases/capabilities-v3-migration.md) and safe [staging](.env.staging.example) / [production](.env.production.example) templates before deployment.
 
 ##### Sentry
 - `SENTRY_DSN`: endpoint for Sentry logged errors. For development leave this variable unset.

@@ -48,9 +48,9 @@ To run in console, ensure you have spun up required services (e.g. migrated db, 
 uv run uvicorn app.main:app
 ```
 
-To reload on changes:
+To load the backend-local `.env` and reload on changes (run from `backend/`):
 ```shell
-uv run uvicorn app.main:app --reload
+uv run --env-file .env uvicorn app.main:app --reload
 ```
 
 

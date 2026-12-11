@@ -82,6 +82,14 @@
                 }}</span>
               </ng-container>
               <span
+                *ngIf="!isLoadingDetails(connector)"
+                class="idp-list-page__capabilities-version"
+                [ngClass]="getCapabilitiesVersionClass(connector)"
+                aria-label="Connector iSHARE capabilities version"
+              >
+                {{ getCapabilitiesVersionLabel(connector) }}
+              </span>
+              <span
                 *ngIf="isLoadingDetails(connector)"
                 class="idp-list-page__detail-loader"
                 aria-live="polite"

@@ -181,6 +181,24 @@
   }
 }
 
+.idp-list-page__capabilities-version--v2 {
+  border: 1px solid #d28a22;
+  background: #fff3d6 !important;
+  color: #704300 !important;
+}
+
+.idp-list-page__capabilities-version--v3 {
+  border: 1px solid #34826d;
+  background: #e4f4ef !important;
+  color: #135b49 !important;
+}
+
+.idp-list-page__capabilities-version--unknown {
+  border: 1px solid #aeb7c2;
+  background: #f0f2f5 !important;
+  color: #4d5968 !important;
+}
+
 .idp-list-page__detail-warning {
   background: #f8eee7 !important;
   color: #7a3b12 !important;

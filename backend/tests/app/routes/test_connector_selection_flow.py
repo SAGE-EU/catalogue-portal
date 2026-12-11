@@ -1,4 +1,6 @@
 # pylint: disable=missing-module-docstring,missing-function-docstring, line-too-long, missing-class-docstring, unused-argument
+import base64
+import json
 import urllib.parse
 
 import pytest
@@ -51,6 +53,14 @@ class FakeIShareParticipantRegistryClient:
             ),
         )
 
+    async def exchange_authorization_code(self, **kwargs):
+        del kwargs
+        payload = getattr(self, "id_token_payload", {})
+        encoded = (
+            base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=").decode()
+        )
+        return {"id_token": f"header.{encoded}.signature"}
+
     async def get_connector_details(self, party_id):
         connector_list = await self.get_connector_list()
         connector = next(
@@ -79,6 +89,7 @@ def dataset_navigation_params(resource_id: str = "dataset-1") -> dict[str, str]:
 @pytest.fixture(autouse=True)
 def isolate_connector_flow(monkeypatch, app: FastAPI):
     backend.data.clear()
+    auth_routes.connector_login_cache.clear()
     app.dependency_overrides[user_actions_dependencies.user_actions_client] = (
         lambda: None
     )
@@ -240,3 +251,84 @@ async def test_changing_selected_connector_changes_dataset_dashboard_url(
     assert second_redirect.headers["location"].startswith(
         "https://dashboard-b.example/base/offer/dataset-3"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("returned_nonce", [None, "wrong-nonce"])
+async def test_connector_login_return_rejects_missing_or_mismatched_nonce(
+    client: AsyncClient, monkeypatch, returned_nonce
+):
+    state = "nonce-regression-state"
+    expected_nonce = "expected-nonce"
+    auth_routes.connector_login_cache[state] = {
+        "connector_party_id": CONNECTOR_A,
+        "idp_party_id": "idp-party",
+        "token_url": "https://idp.example/token",
+        "redirect_uri": "https://portal.example/return",
+        "nonce": expected_nonce,
+    }
+    token_payload = {"sub": "user-1"}
+    if returned_nonce is not None:
+        token_payload["nonce"] = returned_nonce
+    monkeypatch.setattr(
+        FakeIShareParticipantRegistryClient,
+        "id_token_payload",
+        token_payload,
+        raising=False,
+    )
+
+    response = await client.get(
+        "/api/web/auth/connectors/return",
+        params={"code": "authorization-code", "state": state},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == HTTP_303_SEE_OTHER
+    assert response.headers["location"].endswith("/idps")
+    assert not backend.data
+
+
+@pytest.mark.asyncio
+async def test_connector_login_return_rejects_unknown_state(client: AsyncClient):
+    response = await client.get(
+        "/api/web/auth/connectors/return",
+        params={"code": "authorization-code", "state": "unknown-state"},
+        follow_redirects=False,
+    )
+    assert response.status_code == HTTP_303_SEE_OTHER
+    assert response.headers["location"].endswith("/idps")
+    assert not backend.data
+
+
+@pytest.mark.asyncio
+async def test_connector_login_return_creates_session_after_valid_nonce(
+    client: AsyncClient, monkeypatch
+):
+    state = "valid-login-state"
+    nonce = "expected-login-nonce"
+    auth_routes.connector_login_cache[state] = {
+        "connector_party_id": CONNECTOR_A,
+        "idp_party_id": "idp-party",
+        "token_url": "https://idp.example/token",
+        "redirect_uri": "https://portal.example/return",
+        "nonce": nonce,
+    }
+    monkeypatch.setattr(
+        FakeIShareParticipantRegistryClient,
+        "id_token_payload",
+        {"sub": "user-123", "name": "Test User", "nonce": nonce},
+        raising=False,
+    )
+
+    response = await client.get(
+        "/api/web/auth/connectors/return",
+        params={"code": "authorization-code", "state": state},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == HTTP_303_SEE_OTHER
+    assert response.headers["location"].rstrip("/") == "http://localhost:4200"
+    assert response.headers.get("set-cookie")
+    session_data = next(iter(backend.data.values()))
+    assert session_data.username == "Test User"
+    assert session_data.aai_id == "user-123"
