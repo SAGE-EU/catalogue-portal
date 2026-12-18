@@ -1,8 +1,9 @@
-# pylint: disable=too-many-lines, too-many-arguments, too-many-positional-arguments, too-many-branches, too-many-return-statements, missing-function-docstring, too-many-locals
+# pylint: disable=too-many-lines, too-many-arguments, too-many-positional-arguments, too-many-return-statements, missing-function-docstring, too-many-locals
 """Client utilities for iSHARE Participant Registry discovery and login routing."""
 
 import asyncio
 import base64
+import binascii
 import json
 import re
 import time
@@ -213,31 +214,114 @@ class IShareParticipantRegistryClient:
         return payload
 
     async def get_capabilities(
-        self, capability_url: str, expected_issuer: str
+        self,
+        capability_url: str,
+        expected_issuer: Optional[str],
+        source: str = "connector",
     ) -> dict[str, Any]:
-        """Fetch and verify a participant capabilities document."""
+        """Fetch and verify capabilities using the version required by its source."""
 
+        request_url = self._capabilities_url(capability_url, source)
         async with httpx.AsyncClient(
             timeout=self._settings.ISHARE_CAPABILITIES_TIMEOUT_SECONDS
         ) as client:
             try:
                 response = await client.get(
-                    capability_url, headers={"Accept": "application/json"}
+                    request_url, headers={"Accept": "application/json"}
                 )
                 response.raise_for_status()
             except httpx.HTTPError as err:
                 raise IShareParticipantRegistryError(
-                    f"Could not fetch capabilities from {capability_url}: {err}"
+                    f"Could not fetch capabilities from {request_url}: {err}"
                 ) from err
+
+        if source != "satellite":
+            try:
+                outer_response = response.json()
+            except ValueError as err:
+                raise IShareParticipantRegistryError(
+                    "Capabilities response is not a JSON object containing capabilitiesToken"
+                ) from err
+            if not isinstance(outer_response, dict) or not any(
+                isinstance(outer_response.get(key), str)
+                for key in ("capabilitiesToken", "capabilities_token")
+            ):
+                raise IShareParticipantRegistryError(
+                    "Capabilities response does not contain a capabilities token"
+                )
 
         payload = self._decode_http_json_or_jwt(
             response, expected_issuer=expected_issuer
         )
         if not isinstance(payload, dict):
             raise IShareParticipantRegistryError(
-                f"Capabilities response from {capability_url} was not an object"
+                f"Capabilities response from {request_url} was not an object"
             )
-        return payload
+        if isinstance(payload.get("capabilitiesInfo"), dict):
+            self._capabilities_info(payload)
+            self.extract_participant_did(payload)
+            normalized = dict(payload)
+            normalized["_capabilities_version"] = "v3"
+            return normalized
+        if source == "satellite" or isinstance(payload.get("capabilities_info"), dict):
+            return self._normalize_v2_capabilities(payload)
+        raise IShareParticipantRegistryError(
+            "Capabilities token has neither v3 capabilitiesInfo nor a v2 capabilities_info claim"
+        )
+
+    @staticmethod
+    def _normalize_v2_identifier(identifier: Any) -> Any:
+        """Map known legacy v2 endpoint IDs to their v3 service identifiers."""
+        aliases = {
+            "authorize": "oidc authorize",
+            "authorise": "oidc authorize",
+            "token": "oidc token",
+            "user info": "oidc user info",
+            "userinfo": "oidc user info",
+            "capabilities": "get-capabilities-token",
+        }
+        if isinstance(identifier, str):
+            return aliases.get(identifier.lower(), identifier)
+        return identifier
+
+    @staticmethod
+    def _normalize_v2_capabilities(payload: dict[str, Any]) -> dict[str, Any]:
+        """Adapt legacy v2 public services for compatibility and version display."""
+        legacy_info = payload.get("capabilities_info")
+        if not isinstance(legacy_info, dict):
+            raise IShareParticipantRegistryError(
+                "Legacy capabilities token does not contain capabilities_info"
+            )
+        services = []
+        for version in legacy_info.get("supported_versions", []):
+            if not isinstance(version, dict):
+                continue
+            for group in version.get("supported_features", []):
+                if not isinstance(group, dict):
+                    continue
+                entries = group.get("public", [])
+                if not isinstance(entries, list):
+                    continue
+                for item in entries:
+                    if not isinstance(item, dict):
+                        continue
+                    services.append(
+                        {
+                            "identifier": IShareParticipantRegistryClient._normalize_v2_identifier(
+                                item.get("id") or item.get("feature")
+                            ),
+                            "title": item.get("feature"),
+                            "endpointURL": item.get("url"),
+                            "status": "active",
+                        }
+                    )
+        result = dict(payload)
+        result["capabilitiesInfo"] = {
+            "publicServices": services,
+            "restrictedServices": [],
+        }
+        result["_capabilities_version"] = "v2"
+        return result
 
     async def exchange_authorization_code(
         self,
@@ -342,7 +426,8 @@ class IShareParticipantRegistryClient:
             "iss": self._settings.ISHARE_CLIENT_ID,
             "exp": now + 30,
             "iat": now,
-            "capabilities_info": capabilities_info,
+            "participant_did": self._settings.ISHARE_PARTICIPANT_DID,
+            "capabilitiesInfo": capabilities_info,
             "jti": str(uuid.uuid4()),
         }
 
@@ -354,125 +439,126 @@ class IShareParticipantRegistryClient:
         )
         return f"{signing_input.decode()}.{self._b64url(signature)}"
 
+    @staticmethod
+    def extract_participant_did(capabilities_payload: dict[str, Any]) -> str:
+        """Read participant_did from its v3 JWT root claim."""
+        participant_did = capabilities_payload.get("participant_did")
+        if not isinstance(participant_did, str) or not participant_did:
+            raise IShareParticipantRegistryError(
+                "Capabilities token does not contain a valid participant_did claim"
+            )
+        return participant_did
+
+    def _capabilities_info(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Return the signed capabilitiesInfo claim or raise on malformed claims."""
+        capabilities_info = payload.get("capabilitiesInfo")
+        if not isinstance(capabilities_info, dict):
+            raise IShareParticipantRegistryError(
+                "Capabilities token does not contain a valid capabilitiesInfo object"
+            )
+        for key in ("publicServices", "restrictedServices"):
+            services = capabilities_info.get(key, [])
+            if not isinstance(services, list):
+                raise IShareParticipantRegistryError(
+                    "Capabilities services must be lists"
+                )
+        return capabilities_info
+
     def extract_associated_idp_party_id(
         self, capabilities_payload: dict[str, Any]
     ) -> str:
-        """Extract the associated IDP party id from capabilities metadata."""
-
-        capabilities_info = capabilities_payload.get("capabilities_info")
-        if not isinstance(capabilities_info, dict):
-            raise IShareParticipantRegistryError(
-                "Capabilities response does not contain capabilities_info"
-            )
-
-        identifier = self._settings.ISHARE_ASSOCIATED_IDP_IDENTIFIER
-        services = []
-        for key in ("publicServices", "restrictedServices"):
-            value = capabilities_info.get(key)
-            if isinstance(value, list):
-                services.extend(item for item in value if isinstance(item, dict))
-
-        for service in services:
-            if self._first_string(service, ("identifier",)) != identifier:
+        """Extract the configured IDP service's auth registry party identifier."""
+        info = self._capabilities_info(capabilities_payload)
+        for service in self._capability_services(info):
+            if (
+                service.get("identifier")
+                != self._settings.ISHARE_ASSOCIATED_IDP_IDENTIFIER
+            ):
                 continue
-            status = self._first_string(service, ("status",))
-            if status is not None and status.lower() != "active":
+            if service.get("status") != "active":
                 continue
-            party_id = self._first_string(service, ("partyId", "party_id"))
-            if party_id:
-                return party_id
             auth_registry = service.get("authRegistry")
             if isinstance(auth_registry, dict):
-                party_id = self._first_string(auth_registry, ("partyId", "party_id"))
+                party_id = self._first_string(
+                    auth_registry, ("partyId", "authRegistryId")
+                )
                 if party_id:
                     return party_id
-
-        for key in ("associatedIdp", "associated_idp", "associatedIdP"):
-            value = capabilities_info.get(key)
-            if isinstance(value, dict):
-                status = self._first_string(value, ("status",))
-                if status is not None and status.lower() != "active":
-                    continue
-                party_id = self._first_string(value, ("partyId", "party_id"))
-                if party_id:
-                    return party_id
-            elif isinstance(value, str) and value:
-                return value
-
         raise IShareParticipantRegistryError(
             "Capabilities response does not declare an active associated IDP"
         )
 
     def resolve_service_endpoint(
-        self, capabilities_payload: dict[str, Any], endpoint_hint: str
+        self,
+        capabilities_payload: dict[str, Any],
+        endpoint_hint: str,
+        access_token: Optional[str] = None,
     ) -> Optional[str]:
-        """Resolve an endpoint URL from capabilities metadata using heuristics."""
-
-        capabilities_info = capabilities_payload.get("capabilities_info")
-        if not isinstance(capabilities_info, dict):
-            return None
-
-        services = []
-        for key in ("publicServices", "restrictedServices"):
-            value = capabilities_info.get(key)
-            if isinstance(value, list):
-                services.extend(item for item in value if isinstance(item, dict))
-        services.extend(self._supported_feature_entries(capabilities_info))
-
-        normalized_hint = endpoint_hint.lower()
-        for service in services:
-            status = self._first_string(service, ("status",))
-            if status is not None and status.lower() != "active":
-                continue
-            endpoint_url = self._first_string(
-                service, ("endpointURL", "endpointUrl", "url")
+        """Resolve a known v3 service identifier without endpoint heuristics."""
+        info = self._capabilities_info(capabilities_payload)
+        identifiers = {
+            "dashboard": "dashboard",
+            "dsp": "dsp",
+            "connector-dsp": "connector-dsp",
+            "connector-public": "connector-public",
+            "catalog": "catalog",
+            "identity-hub-did": "identity-hub-did",
+            "capabilities": "get-capabilities-token",
+            "get-capabilities-token": "get-capabilities-token",
+            "authorize": "oidc authorize",
+            "oidc authorize": "oidc authorize",
+            "token": "oidc token",
+            "oidc token": "oidc token",
+            "user info": "oidc user info",
+            "oidc user info": "oidc user info",
+        }
+        identifier = identifiers.get(endpoint_hint.lower(), endpoint_hint)
+        services = self._capability_services(info, access_token)
+        matching = [
+            service for service in services if service.get("identifier") == identifier
+        ]
+        active = [service for service in matching if service.get("status") == "active"]
+        if matching and not active:
+            raise IShareParticipantRegistryError(
+                f"Capabilities only declare deprecated service {identifier}"
             )
-            identifier = self._first_string(service, ("identifier", "id")) or ""
-            title = self._first_string(service, ("title", "feature")) or ""
-            haystack = " ".join([identifier.lower(), title.lower(), endpoint_url or ""])
-            if normalized_hint in haystack:
-                return endpoint_url
-            if normalized_hint == "authorize" and endpoint_url:
-                if (
-                    "/connect/authorize" in endpoint_url
-                    or "/connect/authorise" in endpoint_url
-                ):
-                    return endpoint_url
-            if normalized_hint == "token" and endpoint_url:
-                if "/connect/token" in endpoint_url:
-                    return endpoint_url
+        if not active:
+            if identifier == "oidc token":
+                for service in services:
+                    if (
+                        service.get("identifier") == "oidc user info"
+                        and service.get("status") == "active"
+                    ):
+                        token_endpoint = service.get("tokenEndpoint")
+                        if isinstance(token_endpoint, str) and token_endpoint:
+                            return token_endpoint
+            return None
+        service = active[0]
+        endpoint = service.get("endpointURL")
+        if identifier == "oidc token" and not endpoint:
+            endpoint = service.get("tokenEndpoint")
+        return endpoint if isinstance(endpoint, str) and endpoint else None
 
-        return None
+    @staticmethod
+    def _capability_services(
+        info: dict[str, Any], access_token: Optional[str] = None
+    ) -> list[dict[str, Any]]:
+        services = []
+        keys = (
+            ("publicServices", "restrictedServices")
+            if access_token
+            else ("publicServices",)
+        )
+        for key in keys:
+            entries = info.get(key, [])
+            if isinstance(entries, list):
+                services.extend(item for item in entries if isinstance(item, dict))
+        return services
 
     def extract_ishare_roles(self, capabilities_payload: dict[str, Any]) -> list[str]:
-        """Extract iSHARE roles declared by a capabilities response."""
-
-        capabilities_info = capabilities_payload.get("capabilities_info")
-        if not isinstance(capabilities_info, dict):
-            return []
-
-        roles = capabilities_info.get("ishare_roles")
-        if isinstance(roles, dict):
-            roles = [roles]
-        if isinstance(roles, str):
-            roles = [roles]
-        if not isinstance(roles, list):
-            return []
-
-        result: list[str] = []
-        seen = set()
-        for role in roles:
-            value = role if isinstance(role, str) else None
-            if isinstance(role, dict):
-                value = self._first_string(role, ("role", "roleId", "name", "value"))
-            if not value:
-                continue
-            normalized = self._normalize_role(value)
-            if normalized in seen:
-                continue
-            seen.add(normalized)
-            result.append(value)
-        return result
+        """Compatibility shim; iSHARE v3 capabilities do not define roles here."""
+        del capabilities_payload
+        return []
 
     def idp_public_key_from_party(self, party: dict[str, Any]) -> RSAPublicKey:
         """Extract the public key used to encrypt requests to the IDP."""
@@ -710,6 +796,7 @@ class IShareParticipantRegistryClient:
         expires_at = payload.get("exp")
         not_before = payload.get("nbf")
         issuer = payload.get("iss")
+        subject = payload.get("sub")
 
         try:
             expires_at_int = int(expires_at) if expires_at is not None else None
@@ -723,9 +810,13 @@ class IShareParticipantRegistryClient:
             raise IShareParticipantRegistryError("JWT response is expired")
         if not_before_int is not None and not_before_int > now:
             raise IShareParticipantRegistryError("JWT response is not valid yet")
-        if expected_issuer and issuer and issuer != expected_issuer:
+        if expected_issuer and issuer != expected_issuer:
             raise IShareParticipantRegistryError(
                 f"JWT response has unexpected issuer: {issuer}"
+            )
+        if expected_issuer and subject != expected_issuer:
+            raise IShareParticipantRegistryError(
+                f"JWT response has unexpected subject: {subject}"
             )
 
     def _extract_party_list(self, payload: Any) -> list[dict[str, Any]]:
@@ -866,6 +957,7 @@ class IShareParticipantRegistryClient:
                 party, ("name", "partyName", "party_name", "legalName")
             ),
             role=role,
+            ishare_roles=self._party_role_names(party),
             status="Active",
             capability_url=capability_url if capability_url else None,
             data_space_id=(
@@ -897,7 +989,7 @@ class IShareParticipantRegistryClient:
             )
         except IShareParticipantRegistryError:
             return
-        item.ishare_roles = self.extract_ishare_roles(capabilities)
+        item.capabilities_version = capabilities.get("_capabilities_version", "v3")
         item.dashboard_url = item.dashboard_url or self.resolve_service_endpoint(
             capabilities, "dashboard"
         )
@@ -932,30 +1024,6 @@ class IShareParticipantRegistryClient:
             ),
         )
 
-    @staticmethod
-    def _supported_feature_entries(
-        capabilities_info: dict[str, Any],
-    ) -> list[dict[str, Any]]:
-        supported_versions = capabilities_info.get("supported_versions")
-        if not isinstance(supported_versions, list):
-            return []
-
-        entries: list[dict[str, Any]] = []
-        for version in supported_versions:
-            if not isinstance(version, dict):
-                continue
-            supported_features = version.get("supported_features")
-            if not isinstance(supported_features, list):
-                continue
-            for feature_group in supported_features:
-                if not isinstance(feature_group, dict):
-                    continue
-                for key in ("public", "restricted", "private"):
-                    value = feature_group.get(key)
-                    if isinstance(value, list):
-                        entries.extend(item for item in value if isinstance(item, dict))
-        return entries
-
     def _is_active(self, party: dict[str, Any]) -> bool:
         status = self._first_string(party, ("status", "state"))
         if status is not None:
@@ -988,6 +1056,26 @@ class IShareParticipantRegistryClient:
             return True
 
         return False
+
+    def _party_role_names(self, party: dict[str, Any]) -> list[str]:
+        """Return current iSHARE roles from the Participant Registry party record."""
+        roles = party.get("roles") or party.get("participantRoles") or []
+        if isinstance(roles, (dict, str)):
+            roles = [roles]
+
+        names = []
+        for role in roles:
+            if isinstance(role, dict) and not self._role_is_current(role):
+                continue
+            if isinstance(role, str):
+                name = role.strip()
+            elif isinstance(role, dict):
+                name = self._first_string(role, ("role", "roleId", "name", "value"))
+            else:
+                name = None
+            if name and name not in names:
+                names.append(name)
+        return names
 
     def _has_dataspace(self, party: dict[str, Any], data_space_id: str) -> bool:
         agreements = party.get("agreements") or []
@@ -1146,6 +1234,20 @@ class IShareParticipantRegistryClient:
             self._settings.BACKEND_BASE_URL, "/api/web/auth/connectors/return"
         )
 
+    @staticmethod
+    def _capabilities_url(url: str, source: str) -> str:
+        """Use the capability URL published by PR for the explicit source."""
+        if source not in {
+            "connector",
+            "federated-catalog",
+            "identity-provider",
+            "satellite",
+        }:
+            raise IShareParticipantRegistryError(
+                f"Unknown capabilities source: {source}"
+            )
+        return url
+
     @property
     def _token_endpoint(self) -> str:
         return urljoin(self._base_url, f"{self._version}/connect/token")
@@ -1204,10 +1306,29 @@ class IShareParticipantRegistryClient:
         if not isinstance(payload, dict):
             return payload
 
-        for key in ("parties_token", "party_token", "capabilities_token", "jwt"):
+        for key in (
+            "parties_token",
+            "party_token",
+            "capabilitiesToken",
+            "capabilities_token",
+            "jwt",
+        ):
             token = payload.get(key)
             if isinstance(token, str) and self._looks_like_jwt(token):
-                return self._decode_signed_jwt(token, expected_issuer=expected_issuer)
+                try:
+                    return self._decode_signed_jwt(
+                        token, expected_issuer=expected_issuer
+                    )
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    binascii.Error,
+                ) as err:
+                    raise IShareParticipantRegistryError(
+                        "Capabilities token is malformed"
+                    ) from err
 
         return payload
 

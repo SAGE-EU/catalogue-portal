@@ -129,6 +129,18 @@ export class IdpListPageComponent implements OnDestroy {
     return this.connectorDetails[connector.party_id] ?? connector;
   }
 
+  getCapabilitiesVersionLabel(connector: IdpListItem): string {
+    const version = this.getConnector(connector).capabilities_version;
+    return version ? `iSHARE ${version}` : 'iSHARE version unknown';
+  }
+
+  getCapabilitiesVersionClass(connector: IdpListItem): string {
+    const version = this.getConnector(connector).capabilities_version;
+    return version
+      ? `idp-list-page__capabilities-version--${version}`
+      : 'idp-list-page__capabilities-version--unknown';
+  }
+
   isLoadingDetails(connector: IdpListItem): boolean {
     return this.loadingDetailsPartyIds.has(connector.party_id);
   }

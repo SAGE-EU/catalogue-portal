@@ -20,6 +20,10 @@ async def capabilities():
         raise HTTPException(
             status_code=503, detail="ISHARE_CLIENT_ID is not configured"
         )
+    if not settings.ISHARE_PARTICIPANT_DID:
+        raise HTTPException(
+            status_code=503, detail="ISHARE_PARTICIPANT_DID is not configured"
+        )
 
     try:
         token = IShareParticipantRegistryClient(settings).build_capabilities_token(
@@ -28,35 +32,33 @@ async def capabilities():
     except IShareConfigurationError as err:
         raise HTTPException(status_code=503, detail=str(err)) from err
 
-    return {"capabilities_token": token}
+    return {"capabilitiesToken": token}
 
 
 def _portal_capabilities_info() -> dict:
-    portal_url = str(settings.UI_BASE_URL)
+    portal_url = str(settings.UI_BASE_URL).rstrip("/")
+    capabilities_url = urljoin(str(settings.BACKEND_BASE_URL), "/capabilities")
     return {
-        "party_id": settings.ISHARE_CLIENT_ID,
-        "supported_versions": [
+        "publicServices": [
             {
-                "version": settings.ISHARE_PR_VERSION,
-                "supported_features": [
-                    {
-                        "public": [
-                            {
-                                "feature": "SAGE Portal",
-                                "description": "Portal for SAGE project",
-                                "id": "sage-portal",
-                                "url": portal_url,
-                            },
-                            {
-                                "feature": "capabilities",
-                                "description": "Retrieves iSHARE capabilities",
-                                "id": "capabilities",
-                                "url": urljoin(portal_url, "/capabilities"),
-                            },
-                        ]
-                    }
-                ],
-            }
-        ],
-        "ishare_roles": [{"role": "ServiceProvider"}],
+                "identifier": "catalog",
+                "title": "SAGE Federated Catalogue",
+                "description": "SAGE data catalogue",
+                "endpointURL": portal_url,
+                "status": "active",
+                "serviceType": "dataspace-defined",
+                "version": {"capabilityVersion": "1.0"},
+                "methods": ["GET"],
+            },
+            {
+                "identifier": "get-capabilities-token",
+                "title": "iSHARE Capabilities",
+                "description": "Retrieves iSHARE capabilities",
+                "endpointURL": capabilities_url,
+                "status": "active",
+                "serviceType": "framework-defined",
+                "version": {"capabilityVersion": "1.0"},
+                "methods": ["GET"],
+            },
+        ]
     }

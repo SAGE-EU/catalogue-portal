@@ -1,6 +1,6 @@
 """Schemas for iSHARE party registry discovery and connector login."""
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,7 @@ class PartyListItem(BaseModel):
     login_url: Optional[str] = None
     dashboard_url: Optional[str] = None
     ishare_roles: list[str] = Field(default_factory=list)
+    capabilities_version: Optional[Literal["v2", "v3"]] = None
 
 
 class PartyListSource(BaseModel):

@@ -73,7 +73,9 @@ class GlobalSettings(BaseSettings):
     ISHARE_PR_PARTICIPANT_REGISTRY_ID: str = "did:ishare:EU.NL.NTRPL-12345678"
     ISHARE_PR_BASE_URL: Url = "https://pr-middleware.gdds.eu"
     ISHARE_PR_VERSION: str = "2.1.1"
+    ISHARE_PR_CAPABILITIES_VERSION: str = "v2"
     ISHARE_CLIENT_ID: Optional[str] = None
+    ISHARE_PARTICIPANT_DID: Optional[str] = None
     ISHARE_CLIENT_ASSERTION_ISS: Optional[str] = None
     ISHARE_CLIENT_ASSERTION_SUB: Optional[str] = None
     ISHARE_PR_AUDIENCE: Optional[str] = None
