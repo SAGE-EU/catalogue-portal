@@ -14,6 +14,7 @@ Url = Annotated[
     str, BeforeValidator(lambda value: str(TypeAdapter(HttpUrl).validate_python(value)))
 ]
 EnvironmentType = Literal["dev", "test", "production"]
+SagePortalEnvironment = Literal["staging", "production"]
 
 
 class GlobalSettings(BaseSettings):
@@ -86,6 +87,7 @@ class GlobalSettings(BaseSettings):
     ISHARE_CONNECTOR_DATASPACE_ID: str = "EU.DS.GND.SAGE"
 
     ISHARE_CONNECTOR_TAG: str = "connector"
+    SAGE_PORTAL_ENVIRONMENT: SagePortalEnvironment = "production"
     ISHARE_CONNECTOR_REGISTRAR_ID: Optional[str] = None
     ISHARE_CONNECTOR_ACTIVE_ONLY: bool = True
     ISHARE_CONNECTOR_VALIDATE_CAPABILITIES_ISSUER: bool = False
@@ -100,6 +102,13 @@ class GlobalSettings(BaseSettings):
     ISHARE_IDP_AUTHORIZE_URL_OVERRIDES: dict[str, str] = {}
     ISHARE_IDP_TOKEN_URL_OVERRIDES: dict[str, str] = {}
     ISHARE_PR_TIMEOUT_SECONDS: float = 15.0
+
+    @property
+    def SAGE_PORTAL_CONNECTOR_TAG(self) -> str:
+        """Connector tag selected for this Portal deployment."""
+        return {"staging": "staging-edc", "production": "connector"}[
+            self.SAGE_PORTAL_ENVIRONMENT
+        ]
 
     # - Sentry
     SENTRY_DSN: Optional[str] = None

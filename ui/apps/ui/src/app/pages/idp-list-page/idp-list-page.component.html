@@ -23,16 +23,20 @@
 
     <section *ngIf="state.status === 'loaded'" class="idp-list-page__content">
       <div class="idp-list-page__meta">
-        <span
-          >{{ totalCount || state.response.items.length }} active data
-          connectors</span
-        >
-        <span>{{ state.response.source.participant_registry_id }}</span>
-        <span *ngIf="state.response.source.filters['dataSpaceID']">
-          {{ state.response.source.filters['dataSpaceID'] }}
+        <span class="idp-list-page__meta-count">
+          {{ totalCount || state.response.items.length }} active data connectors
         </span>
-        <span *ngIf="state.response.source.filters['tags']">
-          {{ state.response.source.filters['tags'] }}
+        <span class="idp-list-page__filter-label">filter by:</span>
+        <span class="idp-list-page__filter-chip" title="Participant Registry">
+          {{ state.response.source.participant_registry_id }}
+        </span>
+        <span
+          *ngIf="state.response.source.filters['dataSpaceID']"
+          class="idp-list-page__filter-chip"
+          title="Data space"
+        >{{ state.response.source.filters['dataSpaceID'] }}</span>
+        <span class="idp-list-page__filter-chip" title="Connector tag">
+          {{ activeConnectorTag }}
         </span>
       </div>
 
@@ -82,12 +86,12 @@
                 }}</span>
               </ng-container>
               <span
-                *ngIf="!isLoadingDetails(connector)"
+                *ngIf="!isLoadingDetails(connector) && getConnector(connector).capabilities_version === 'v2'"
                 class="idp-list-page__capabilities-version"
                 [ngClass]="getCapabilitiesVersionClass(connector)"
                 aria-label="Connector iSHARE capabilities version"
               >
-                {{ getCapabilitiesVersionLabel(connector) }}
+                iSHARE v2
               </span>
               <span
                 *ngIf="isLoadingDetails(connector)"

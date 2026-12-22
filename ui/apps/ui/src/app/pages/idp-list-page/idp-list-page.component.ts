@@ -18,6 +18,7 @@ import {
 } from 'rxjs';
 import { IdpListService } from './idp-list.service';
 import { IdpListItem, IdpListResponse } from './idp-list.types';
+import { ConfigService } from '../../services/config.service';
 
 type IdpListState =
   | { status: 'loading' }
@@ -84,6 +85,7 @@ export class IdpListPageComponent implements OnDestroy {
   constructor(
     private _idpListService: IdpListService,
     private _route: ActivatedRoute,
+    private _config: ConfigService,
     @Inject(DOCUMENT) private _document: Document
   ) {}
 
@@ -123,6 +125,10 @@ export class IdpListPageComponent implements OnDestroy {
 
   get hasPendingNavigation(): boolean {
     return this._route.snapshot.queryParamMap.has('next');
+  }
+
+  get activeConnectorTag(): string {
+    return this._config.get().sage_portal_connector_tag;
   }
 
   getConnector(connector: IdpListItem): IdpListItem {

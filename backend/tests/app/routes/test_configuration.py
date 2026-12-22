@@ -4,6 +4,8 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from starlette.status import HTTP_200_OK
 
+from app.settings import settings
+
 
 @pytest.mark.asyncio
 async def test_return_backend_config(app: FastAPI, client: AsyncClient) -> None:
@@ -25,4 +27,5 @@ async def test_return_backend_config(app: FastAPI, client: AsyncClient) -> None:
         "max_items_sort_relevance": 250,
         "show_beta_collections": False,
         "show_knowledge_base": False,
+        "sage_portal_connector_tag": settings.SAGE_PORTAL_CONNECTOR_TAG,
     }
