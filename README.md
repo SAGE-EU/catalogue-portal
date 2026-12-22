@@ -196,7 +196,7 @@ Required variables for the current iSHARE connector flow:
 - `ISHARE_PR_BASE_URL` - base URL of the Participant Registry middleware.
 - `ISHARE_PR_VERSION` - PR API version used for versioned endpoints such as `parties`.
 - `ISHARE_CONNECTOR_DATASPACE_ID` - dataspace filter applied to Service Providers.
-- `ISHARE_CONNECTOR_TAG` - tag filter applied to Service Providers. For the current setup this is `connector`.
+- `SAGE_PORTAL_ENVIRONMENT` - Portal deployment environment (`staging` or `production`, defaults to `staging`). It centrally selects the Participant Discovery tag: `staging-edc` for staging and `connector` for production. The legacy `ISHARE_CONNECTOR_TAG` is ignored for filtering.
 - `ISHARE_CONNECTOR_REGISTRAR_ID` - registrar satellite filter applied to Service Providers. For the current setup this is `did:ishare:EU.NL.NTRPL-12345678`.
 - `ISHARE_CONNECTOR_ACTIVE_ONLY` - when `true`, only active connectors are returned.
 - `ISHARE_CONNECTOR_CAPABILITY_URL_OVERRIDES` - optional JSON object mapping `party_id -> capability URL` when PR does not publish `capability_url`.

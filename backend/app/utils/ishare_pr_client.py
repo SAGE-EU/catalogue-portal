@@ -57,7 +57,7 @@ class IShareParticipantRegistryClient:
         response = await self.get_party_list(
             role="ServiceProvider",
             data_space_id=self._settings.ISHARE_CONNECTOR_DATASPACE_ID,
-            tag=self._settings.ISHARE_CONNECTOR_TAG,
+            tag=self._settings.SAGE_PORTAL_CONNECTOR_TAG,
             registrar_id=self._settings.ISHARE_CONNECTOR_REGISTRAR_ID,
             active_only=self._settings.ISHARE_CONNECTOR_ACTIVE_ONLY,
             capability_url_overrides=self._settings.ISHARE_CONNECTOR_CAPABILITY_URL_OVERRIDES,
@@ -79,7 +79,7 @@ class IShareParticipantRegistryClient:
             party,
             role="ServiceProvider",
             data_space_id=self._settings.ISHARE_CONNECTOR_DATASPACE_ID,
-            tag=self._settings.ISHARE_CONNECTOR_TAG,
+            tag=self._settings.SAGE_PORTAL_CONNECTOR_TAG,
             registrar_id=self._settings.ISHARE_CONNECTOR_REGISTRAR_ID,
             capability_url_overrides=(
                 self._settings.ISHARE_CONNECTOR_CAPABILITY_URL_OVERRIDES
@@ -1014,7 +1014,7 @@ class IShareParticipantRegistryClient:
             party,
             role=item.role,
             data_space_id=self._settings.ISHARE_CONNECTOR_DATASPACE_ID,
-            tag=self._settings.ISHARE_CONNECTOR_TAG,
+            tag=self._settings.SAGE_PORTAL_CONNECTOR_TAG,
             registrar_id=self._settings.ISHARE_CONNECTOR_REGISTRAR_ID,
             capability_url_overrides=(
                 self._settings.ISHARE_CONNECTOR_CAPABILITY_URL_OVERRIDES

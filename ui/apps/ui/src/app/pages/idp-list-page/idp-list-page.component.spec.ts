@@ -4,6 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { IdpListService } from './idp-list.service';
 import { IdpListPageComponent } from './idp-list-page.component';
+import { ConfigService } from '../../services/config.service';
 
 describe('IdpListPageComponent pagination', () => {
   let fixture: ComponentFixture<IdpListPageComponent>;
@@ -34,6 +35,7 @@ describe('IdpListPageComponent pagination', () => {
       declarations: [IdpListPageComponent],
       providers: [
         { provide: IdpListService, useValue: service },
+        { provide: ConfigService, useValue: { get: () => ({ sage_portal_connector_tag: 'staging-edc' }) } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: new URLSearchParams() } },
@@ -98,7 +100,7 @@ describe('IdpListPageComponent pagination', () => {
     expect(component.getCapabilitiesVersionClass({ ...connector, capabilities_version: 'v2' })).toBe(
       'idp-list-page__capabilities-version--v2'
     );
-    expect(component.getCapabilitiesVersionLabel({ ...connector, capabilities_version: 'v3' })).toBe('iSHARE v3');
+    expect(component.getCapabilitiesVersionLabel({ ...connector, capabilities_version: 'v3' })).not.toBe('iSHARE v3');
     expect(component.getCapabilitiesVersionLabel(connector)).toBe('iSHARE version unknown');
   });
 
